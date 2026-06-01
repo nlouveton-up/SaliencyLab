@@ -13,17 +13,24 @@ import cv2
 import numpy as np
 from pySaliencyMap import pySaliencyMapDefs
 
+
 class pySaliencyMap:
     # initialization
-    def __init__(self, width, height):
+    def __init__(self, width: int, height: int) -> None:
+        if width <= 0 or height <= 0:
+            raise ValueError(
+                f"Les dimensions doivent être strictement positives, "
+                f"reçu width={width}, height={height}."
+            )
         self.width  = width
         self.height = height
         self.prev_frame = None
         self.SM = None
-        self.GaborKernel0   = np.array(pySaliencyMapDefs.GaborKernel_0)
-        self.GaborKernel45  = np.array(pySaliencyMapDefs.GaborKernel_45)
-        self.GaborKernel90  = np.array(pySaliencyMapDefs.GaborKernel_90)
-        self.GaborKernel135 = np.array(pySaliencyMapDefs.GaborKernel_135)
+        # Convertir les kernels Gabor une seule fois à l'initialisation
+        self.GaborKernel0   = np.array(pySaliencyMapDefs.GaborKernel_0,   dtype=np.float32)
+        self.GaborKernel45  = np.array(pySaliencyMapDefs.GaborKernel_45,  dtype=np.float32)
+        self.GaborKernel90  = np.array(pySaliencyMapDefs.GaborKernel_90,  dtype=np.float32)
+        self.GaborKernel135 = np.array(pySaliencyMapDefs.GaborKernel_135, dtype=np.float32)
 
     # extracting color channels
     def SMExtractRGBI(self, inputImage):
@@ -116,30 +123,29 @@ class pySaliencyMap:
     def MFMGetFM(self, src):
         # convert scale
         I8U = np.uint8(255 * src)
-        cv2.waitKey(10)
         # calculating optical flows
         if self.prev_frame is not None:
-            farne_pyr_scale= pySaliencyMapDefs.farne_pyr_scale
-            farne_levels = pySaliencyMapDefs.farne_levels
-            farne_winsize = pySaliencyMapDefs.farne_winsize
+            farne_pyr_scale  = pySaliencyMapDefs.farne_pyr_scale
+            farne_levels     = pySaliencyMapDefs.farne_levels
+            farne_winsize    = pySaliencyMapDefs.farne_winsize
             farne_iterations = pySaliencyMapDefs.farne_iterations
-            farne_poly_n = pySaliencyMapDefs.farne_poly_n
+            farne_poly_n     = pySaliencyMapDefs.farne_poly_n
             farne_poly_sigma = pySaliencyMapDefs.farne_poly_sigma
-            farne_flags = pySaliencyMapDefs.farne_flags
-            flow = cv2.calcOpticalFlowFarneback(\
-                prev = self.prev_frame, \
-                next = I8U, \
-                pyr_scale = farne_pyr_scale, \
-                levels = farne_levels, \
-                winsize = farne_winsize, \
-                iterations = farne_iterations, \
-                poly_n = farne_poly_n, \
-                poly_sigma = farne_poly_sigma, \
-                flags = farne_flags, \
-                flow = None \
+            farne_flags      = pySaliencyMapDefs.farne_flags
+            flow = cv2.calcOpticalFlowFarneback(
+                prev=self.prev_frame,
+                next=I8U,
+                flow=None,
+                pyr_scale=farne_pyr_scale,
+                levels=farne_levels,
+                winsize=farne_winsize,
+                iterations=farne_iterations,
+                poly_n=farne_poly_n,
+                poly_sigma=farne_poly_sigma,
+                flags=farne_flags,
             )
-            flowx = flow[...,0]
-            flowy = flow[...,1]
+            flowx = flow[..., 0]
+            flowy = flow[..., 1]
         else:
             flowx = np.zeros(I8U.shape)
             flowy = np.zeros(I8U.shape)
@@ -224,13 +230,20 @@ class pySaliencyMap:
 
     # core
     def SMGetSM(self, src):
-        # definitions
-        size = src.shape
-        width  = size[1]
-        height = size[0]
-        # check
-#        if(width != self.width or height != self.height):
-#            sys.exit("size mismatch")
+        # Validation fail-fast des dimensions
+        if src is None:
+            raise ValueError("L'image source ne peut pas être None.")
+        img_h, img_w = src.shape[:2]
+        if img_w != self.width or img_h != self.height:
+            raise ValueError(
+                f"Dimensions incompatibles : attendu ({self.width}×{self.height}), "
+                f"reçu ({img_w}×{img_h}). Créez une nouvelle instance pySaliencyMap "
+                f"avec les bonnes dimensions."
+            )
+        if src.ndim != 3 or src.shape[2] != 3:
+            raise ValueError(
+                f"L'image doit être BGR (3 canaux), reçu shape={src.shape}."
+            )
         # extracting individual color channels
         R, G, B, I = self.SMExtractRGBI(src)
         # extracting feature maps
@@ -253,7 +266,7 @@ class pySaliencyMap:
         normalizedSM = self.SMRangeNormalize(SMMat)
         normalizedSM2 = normalizedSM.astype(np.float32)
         smoothedSM = cv2.bilateralFilter(normalizedSM2, 7, 3, 1.55)
-        self.SM = cv2.resize(smoothedSM, (width,height), interpolation=cv2.INTER_NEAREST)
+        self.SM = cv2.resize(smoothedSM, (self.width, self.height), interpolation=cv2.INTER_NEAREST)
         # return
         return self.SM
 
