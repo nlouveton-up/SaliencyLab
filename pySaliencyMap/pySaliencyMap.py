@@ -20,10 +20,10 @@ class pySaliencyMap:
         self.height = height
         self.prev_frame = None
         self.SM = None
-        self.GaborKernel0   = np.array(pySaliencyMapDefs.GaborKernel_0)
-        self.GaborKernel45  = np.array(pySaliencyMapDefs.GaborKernel_45)
-        self.GaborKernel90  = np.array(pySaliencyMapDefs.GaborKernel_90)
-        self.GaborKernel135 = np.array(pySaliencyMapDefs.GaborKernel_135)
+        self.GaborKernel0   = np.array(pySaliencyMapDefs.GaborKernel_0,   dtype=np.float32)
+        self.GaborKernel45  = np.array(pySaliencyMapDefs.GaborKernel_45,  dtype=np.float32)
+        self.GaborKernel90  = np.array(pySaliencyMapDefs.GaborKernel_90,  dtype=np.float32)
+        self.GaborKernel135 = np.array(pySaliencyMapDefs.GaborKernel_135, dtype=np.float32)
 
     # extracting color channels
     def SMExtractRGBI(self, inputImage):
@@ -176,6 +176,11 @@ class pySaliencyMap:
                 lmaxmean += lmax
                 numlocal += 1
         # averaging over all the local regions
+        # Garde-fou : une feature map plus petite que stepsize (niveaux profonds
+        # de la pyramide) ne produit aucun bloc — on retourne 0 pour éviter
+        # une division par zéro (équivalent à ne pas pénaliser la carte).
+        if numlocal == 0:
+            return 0.0
         return lmaxmean / numlocal
     ## normalization specific for the saliency map model
     def SMNormalization(self, src):
